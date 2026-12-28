@@ -73,3 +73,27 @@ def test_hand_computed_odd_sample_counts(tmp_path):
     a, b = run.labels['A'], run.labels['B']
     assert (a['median'], a['p90'], a['avg']) == (30, 50, 30)
     assert (b['median'], b['p90'], b['p99'], b['avg']) == (5, 8, 9, 5)
+
+
+def test_jenkins_index_drops_fraction_jmeter_rounds_it():
+    # n=30, p95: n*p = 28.5. JMeter rounds half up -> 29th value, the Performance
+    # plugin in Jenkins drops the fraction -> 28th value (checked on a real archive).
+    assert stats.jmeter_index(30, 0.95) == 28
+    assert stats.jenkins_index(30, 0.95) == 27
+    # whole n*p: both agree (n=100 everywhere -> the difference never shows)
+    for p in (0.5, 0.9, 0.95):
+        assert stats.jmeter_index(100, p) == stats.jenkins_index(100, p)
+    assert stats.jenkins_index(1, 0.5) == 0  # never below the first value
+
+
+@given(elapsed_lists)
+@settings(max_examples=200, deadline=None)
+def test_histogram_jenkins_percentiles_equal_sorted_list(values):
+    acc = stats._new_acc()
+    for i, v in enumerate(values):
+        stats._feed(acc, v, 1_700_000_000_000 + i, True, 1, 0)
+    got = stats._finalize(acc)
+    ordered = sorted(values)
+    n = len(ordered)
+    for key, p in (('jenkins_median', 0.5), ('jenkins_p90', 0.9), ('jenkins_p95', 0.95)):
+        assert got[key] == ordered[stats.jenkins_index(n, p)]

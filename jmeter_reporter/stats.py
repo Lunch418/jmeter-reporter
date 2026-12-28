@@ -56,7 +56,7 @@ def percentile(sorted_values, fraction):
     элемент, а statistics.median на чётном n усредняет два соседних.
     """
     n = len(sorted_values)
-    return sorted_values[max(0, math.floor(n * fraction + 0.5) - 1)]
+    return sorted_values[jmeter_index(n, fraction)]
 
 
 def average(values):
@@ -64,9 +64,24 @@ def average(values):
     return sum(values) // len(values) if values else 0
 
 
-def _percentiles_from_histogram(histogram, n, fractions):
+def jmeter_index(n, fraction):
+    """Индекс перцентиля в JMeter (Aggregate Report): Math.round(n * p) - 1."""
+    return max(0, math.floor(n * fraction + 0.5) - 1)
+
+
+def jenkins_index(n, fraction):
+    """Индекс перцентиля в плагине Performance для Jenkins (standardResults.xml,
+    dashBoard_jmeter.xml): дробная часть n * p отбрасывается, а не округляется.
+
+    Отличается от JMeter, только когда n * p заканчивается на .5 и больше:
+    n=30, p95 -> 28.5 -> JMeter берет 29-е значение, Jenkins 28-е.
+    """
+    return max(0, math.floor(n * fraction) - 1)
+
+
+def _percentiles_from_histogram(histogram, n, fractions, index=jmeter_index):
     """Те же перцентили, но по гистограмме {мс: сколько раз}: один проход по ключам."""
-    targets = sorted((max(0, math.floor(n * f + 0.5) - 1), f) for f in fractions)
+    targets = sorted((index(n, f), f) for f in fractions)
     result, cumulative, i = {}, 0, 0
     for value in sorted(histogram):
         cumulative += histogram[value]
@@ -114,6 +129,8 @@ def _finalize(acc):
     # теряет время выполнения последнего запроса и завышает throughput.
     duration = (acc['end'] - acc['start']) / 1000.0
     pct = _percentiles_from_histogram(hist, n, (0.50, 0.90, 0.95, 0.99))
+    # Те же перцентили по формуле Jenkins: только для сверки с XML, в отчет не идут.
+    jenkins = _percentiles_from_histogram(hist, n, (0.50, 0.90, 0.95), jenkins_index)
     return {
         'samples': n,
         'avg': acc['sum'] // n if n else 0,
@@ -121,6 +138,9 @@ def _finalize(acc):
         'p90': pct[0.90],
         'p95': pct[0.95],
         'p99': pct[0.99],
+        'jenkins_median': jenkins[0.50],
+        'jenkins_p90': jenkins[0.90],
+        'jenkins_p95': jenkins[0.95],
         'min': min(hist),
         'max': max(hist),
         'error_pct': acc['errors'] / n * 100 if n else 0,

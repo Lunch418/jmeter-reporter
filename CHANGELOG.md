@@ -3,6 +3,21 @@
 Format: [Keep a Changelog](https://keepachangelog.com/), versioning: [SemVer](https://semver.org/).
 The Excel report is covered by a golden test: it does not change between versions unless noted here.
 
+## [Unreleased]
+
+### Fixed
+- XML cross-check: median, 90% and 95% lines are compared with the formula of the Jenkins
+  Performance plugin, which drops the fraction of `n * p` (JMeter rounds it). With 30 samples
+  a step had p95 "wrong" by one position: a real 10-VU archive gave 34 false mismatches of 300,
+  now 0. The Excel report still uses the JMeter formula and does not change.
+- XML cross-check: a step whose label has `:` or `/` is found in `dashBoard_jmeter.xml`,
+  where the plugin writes `_` instead (only when exactly one step matches).
+
+### Changed
+- TUI: when a JTL is picked, the two XML files are also looked for one and two folders above
+  it (Jenkins archives keep `reports/jmeter.jtl` and the XML in `archive/`). The log says
+  where each XML was found or asks to pick it in the tree.
+
 ## [2.0.1] - 2026-11-12
 
 ### Security

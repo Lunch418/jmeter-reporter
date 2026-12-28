@@ -27,6 +27,9 @@ DASHBOARD_FIELDS = {
     'currentBuild95Line': ('p95', 0),
 }
 
+# Перцентили, для которых в статистике есть отдельное значение по формуле Jenkins.
+JENKINS_KEYS = {'median': 'jenkins_median', 'p90': 'jenkins_p90', 'p95': 'jenkins_p95'}
+
 _FIELD_RE = re.compile(r'^\s*<(currentBuild\w+)>\s*(-?[\d.]+)\s*</\1>\s*$')
 _SECTION_RE = re.compile(r'^<(average|median|percentile)>\s*$')
 _LABEL_OPEN_RE = re.compile(r'^\s*<(.+)>\s*$')
@@ -145,7 +148,9 @@ def compare(stats, expected, source):
                 rows.append({'label': label, 'metric': key, 'source': source,
                              'expected': exp, 'actual': None, 'ok': False})
                 continue
-            act = actual_stats[key]
+            # Перцентили в XML посчитаны плагином Performance по своей формуле
+            # (stats.jenkins_index), а не как в JMeter: сравниваем с ними.
+            act = actual_stats.get(JENKINS_KEYS.get(key), actual_stats[key])
             rows.append({'label': label, 'metric': key, 'source': source,
                          'expected': exp, 'actual': act,
                          'ok': abs(act - exp) <= _tolerance(key) + 1e-9})

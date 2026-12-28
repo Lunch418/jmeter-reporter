@@ -124,3 +124,22 @@ def test_mismatch_is_reported_outside_the_workbook(sample_jtl, sample_xml, tmp_p
 def test_without_xml_there_is_no_verification(sample_jtl, tmp_path):
     info = convert.create_excel_report(str(sample_jtl), str(tmp_path / 'r.xlsx'))
     assert info['verification'] is None and 'Сверка' not in info['sheets']
+
+
+def test_percentiles_are_compared_with_jenkins_formula():
+    # 30 samples 1..30 ms: p95 is 29 in JMeter, 28 in Jenkins XML
+    from jmeter_reporter import stats as stats_module
+    rows = [{'label': 'Step', 'elapsed': v, 'timeStamp': 1000 + v, 'success': 'true'}
+            for v in range(1, 31)]
+    s = dict(stats_module.stats_of_rows(rows), label='Step')
+    assert s['p95'] == 29 and s['jenkins_p95'] == 28   # report keeps the JMeter value
+    checked = verify.compare([s], {'Step': {'p95': 28, 'p90': 27, 'median': 15}}, 'std')
+    assert all(r['ok'] for r in checked), checked
+    wrong = verify.compare([s], {'Step': {'p95': 29}}, 'std')
+    assert not wrong[0]['ok']
+
+
+def test_stats_without_jenkins_keys_still_compare():
+    stats = [{'label': 'S', 'p95': 5, 'avg': 3}]
+    rows = verify.compare(stats, {'S': {'p95': 5, 'avg': 3}}, 'x')
+    assert all(r['ok'] for r in rows)

@@ -93,6 +93,8 @@ def write_xml(jtl_path, standard_path, dashboard_path):
     grouped = defaultdict(list)
     for row in parse_jtl_file(str(jtl_path)):
         grouped[row['label']].append(row)
+    # Percentiles as the Performance plugin writes them (it drops the fraction of n*p,
+    # JMeter rounds it), so the files look like real Jenkins artifacts.
     stats = {label: stats_of_rows(rows) for label, rows in grouped.items()}
 
     std = ['<?xml version="1.0"?>', '<results>']
@@ -100,9 +102,9 @@ def write_xml(jtl_path, standard_path, dashboard_path):
         std += ['<api>', f'\t<uri>{escape(label)}</uri>',
                 f"\t<samples>{st['samples']}</samples>",
                 f"\t<average>{st['avg']}</average>", f"\t<min>{st['min']}</min>",
-                f"\t<median>{st['median']}</median>",
-                f"\t<ninetieth>{st['p90']}</ninetieth>",
-                f"\t<ninetyFifth>{st['p95']}</ninetyFifth>",
+                f"\t<median>{st['jenkins_median']}</median>",
+                f"\t<ninetieth>{st['jenkins_p90']}</ninetieth>",
+                f"\t<ninetyFifth>{st['jenkins_p95']}</ninetyFifth>",
                 f"\t<max>{st['max']}</max>", '\t<httpCode>200</httpCode>',
                 f"\t<errors>{st['error_pct']:.1f}</errors>", '</api>']
     std.append('</results>')
@@ -112,8 +114,8 @@ def write_xml(jtl_path, standard_path, dashboard_path):
             '\t<calculated>0.0</calculated>', '</absoluteDefinition>']
     for section, entries in (
             ('average', [('currentBuildAvg', 'avg')]),
-            ('median', [('currentBuildMed', 'median')]),
-            ('percentile', [('currentBuild90Line', 'p90'), ('currentBuild95Line', 'p95')])):
+            ('median', [('currentBuildMed', 'jenkins_median')]),
+            ('percentile', [('currentBuild90Line', 'jenkins_p90'), ('currentBuild95Line', 'jenkins_p95')])):
         dash.append(f'<{section}>')
         for label, st in stats.items():
             for tag, key in entries:
