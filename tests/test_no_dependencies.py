@@ -88,7 +88,8 @@ def test_config_uses_the_builtin_toml_parser(work):
 def test_tui_explains_what_is_missing(work):
     out = subprocess.run([sys.executable, '-I', '-c', BLOCK +
                           "import runpy\nrunpy.run_path('tui.py', run_name='__main__')"],
-                         cwd=str(ROOT), capture_output=True, text=True)
+                         cwd=str(ROOT), capture_output=True, text=True, encoding='utf-8',
+                         errors='replace')
     assert out.returncode != 0
     assert 'textual' in out.stderr and 'Traceback' not in out.stderr
 
