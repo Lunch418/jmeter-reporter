@@ -143,3 +143,125 @@ def test_stats_without_jenkins_keys_still_compare():
     stats = [{'label': 'S', 'p95': 5, 'avg': 3}]
     rows = verify.compare(stats, {'S': {'p95': 5, 'avg': 3}}, 'x')
     assert all(r['ok'] for r in rows)
+
+
+# ---- смена формата XML у плагина Performance ----
+
+_DASH = ('<?xml version="1.0"?>\n<results>\n<absoluteDefinition>\n\t<unstable>-1</unstable>\n'
+         '</absoluteDefinition>\n<average>\n\t<01. Step: a/b>\n\t\t<currentBuildAvg>88</currentBuildAvg>\n'
+         '\t</01. Step: a/b>\n</average>\n<median>\n\t<01. Step: a/b>\n'
+         '\t\t<currentBuildMed>70</currentBuildMed>\n\t</01. Step: a/b>\n</median>\n<percentile>\n'
+         '\t<01. Step: a/b>\n\t\t<currentBuild90Line>120</currentBuild90Line>\n\t</01. Step: a/b>\n'
+         '\t<01. Step: a/b>\n\t\t<currentBuild95Line>130</currentBuild95Line>\n\t</01. Step: a/b>\n'
+         '</percentile>\n</results>\n')
+_DASH_VALUES = {'01. Step: a/b': {'avg': 88, 'median': 70, 'p90': 120, 'p95': 130}}
+
+
+def _dash(tmp_path, text, newline='\n'):
+    f = tmp_path / 'dashBoard_jmeter.xml'
+    f.write_bytes(text.replace('\n', newline).encode('utf-8'))
+    return f
+
+
+@pytest.mark.parametrize('variant', ['as_is', 'crlf', 'one_line', 'no_indent', 'no_root'])
+def test_dashboard_layout_does_not_matter(tmp_path, variant):
+    text = _DASH
+    newline = '\n'
+    if variant == 'crlf':
+        newline = '\r\n'
+    elif variant == 'one_line':
+        text = text.replace('\n', '').replace('\t', '')
+    elif variant == 'no_indent':
+        text = text.replace('\t', '')
+    elif variant == 'no_root':
+        text = text.replace('<results>', '').replace('</results>', '')
+    notes = []
+    assert verify.parse_dashboard(_dash(tmp_path, text, newline), notes=notes) == _DASH_VALUES
+    assert notes == []
+
+
+def test_dashboard_unknown_section_and_field_are_reported(tmp_path):
+    text = _DASH.replace('</results>', '<throughput>\n\t<x>\n\t\t<currentBuildTps>5</currentBuildTps>\n'
+                         '\t</x>\n</throughput>\n</results>')
+    text = text.replace('<currentBuildAvg>88</currentBuildAvg>',
+                        '<currentBuildAvg>88</currentBuildAvg><currentBuild99Line>1</currentBuild99Line>'
+                        '<previousBuildAvg>80</previousBuildAvg>')
+    notes = []
+    assert verify.parse_dashboard(_dash(tmp_path, text), notes=notes) == _DASH_VALUES
+    assert any('<throughput>' in n for n in notes)
+    assert any('<currentBuild99Line>' in n for n in notes)
+    # поля прошлой сборки (относительный режим плагина) знакомы и не шумят
+    assert not any('previousBuild' in n for n in notes)
+
+
+def test_dashboard_renamed_field_is_reported_not_silently_skipped(tmp_path):
+    text = _DASH.replace('currentBuild95Line', 'currentBuildP95')
+    notes = []
+    data = verify.parse_dashboard(_dash(tmp_path, text), notes=notes)
+    assert 'p95' not in data['01. Step: a/b']
+    assert any('<currentBuildP95>' in n for n in notes)
+    assert any('нет поля <currentBuild95Line>' in n for n in notes)
+
+
+def test_dashboard_with_all_fields_renamed_is_an_error(tmp_path):
+    text = _DASH.replace('currentBuild', 'build')
+    with pytest.raises(ReportError, match='нет данных'):
+        verify.parse_dashboard(_dash(tmp_path, text), ReportError)
+
+
+def test_dashboard_not_a_number_is_reported(tmp_path):
+    text = _DASH.replace('<currentBuildMed>70<', '<currentBuildMed>n/a<')
+    notes = []
+    data = verify.parse_dashboard(_dash(tmp_path, text), notes=notes)
+    assert 'median' not in data['01. Step: a/b']
+    assert any("'n/a'" in n for n in notes)
+
+
+def test_dashboard_unexpected_nesting_is_reported(tmp_path):
+    text = _DASH.replace('<currentBuildAvg>88</currentBuildAvg>',
+                         '<stats><currentBuildAvg>88</currentBuildAvg></stats>')
+    notes = []
+    data = verify.parse_dashboard(_dash(tmp_path, text), notes=notes)
+    assert 'avg' not in data['01. Step: a/b']
+    assert any('вложенность' in n for n in notes)
+
+
+def test_standard_results_format_changes_are_reported(tmp_path):
+    f = tmp_path / 'standardResults.xml'
+    f.write_text('<results><api><uri>a</uri><samples>3</samples><average>5</average>'
+                 '<httpCode>200</httpCode><p99>9</p99></api></results>', encoding='utf-8')
+    notes = []
+    assert verify.parse_standard_results(f, notes=notes) == {'a': {'samples': 3, 'avg': 5}}
+    assert any('<p99>' in n for n in notes)
+    assert any('нет поля <ninetyFifth>' in n for n in notes)
+    assert not any('httpCode' in n or '<uri>' in n for n in notes)
+
+
+def test_sample_files_give_no_format_notes(sample_xml):
+    std, dash = sample_xml
+    notes = []
+    verify.parse_standard_results(std, notes=notes)
+    verify.parse_dashboard(dash, notes=notes)
+    assert notes == []
+
+
+def test_format_notes_reach_the_report_warnings(sample_jtl, sample_xml, tmp_path):
+    _, dash = sample_xml
+    dash.write_text(dash.read_text(encoding='utf-8').replace('currentBuild95Line', 'currentBuildP95'),
+                    encoding='utf-8')
+    info = convert.create_excel_report(str(sample_jtl), str(tmp_path / 'r.xlsx'),
+                                       dashboard_xml=str(dash))
+    assert info['verification']['ok']
+    assert any(w.startswith('dashBoard_jmeter.xml: нет поля <currentBuild95Line>')
+               for w in info['warnings'])
+
+
+@pytest.mark.parametrize('label', ['02. Login -> Home', 'a > b', 'c>d>e'])
+@pytest.mark.parametrize('one_line', [False, True])
+def test_dashboard_label_with_greater_than_sign(tmp_path, label, one_line):
+    text = _DASH.replace('01. Step: a/b', label)
+    if one_line:
+        text = text.replace('\n', '').replace('\t', '')
+    notes = []
+    data = verify.parse_dashboard(_dash(tmp_path, text), notes=notes)
+    assert data == {label: _DASH_VALUES['01. Step: a/b']} and notes == []

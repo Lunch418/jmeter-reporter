@@ -26,7 +26,7 @@ RUN pip install --no-cache-dir -r requirements-dev.txt
 COPY README.md CHANGELOG.md ./
 COPY docs/ docs/
 COPY tests/ tests/
-RUN python -m pytest -q
+RUN python -m pytest -q -n auto
 
 # ---- runtime (default target) ----
 FROM base AS runtime

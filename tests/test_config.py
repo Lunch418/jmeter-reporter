@@ -71,5 +71,9 @@ def test_validator_entry_point(tmp_path, capsys, monkeypatch):
     path = write(tmp_path, '[report]\ntimezone = "UTC"\n')
     monkeypatch.setattr('sys.argv', ['config.py', path])
     import runpy
+    import sys
+    # Running an already imported module as __main__ makes runpy warn: drop it first
+    # (monkeypatch puts the original module back after the test).
+    monkeypatch.delitem(sys.modules, 'jmeter_reporter.config')
     runpy.run_module('jmeter_reporter.config', run_name='__main__')
     assert 'OK' in capsys.readouterr().out

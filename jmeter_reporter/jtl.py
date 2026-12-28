@@ -6,7 +6,8 @@ import re
 from .errors import ReportError
 
 
-_INT = re.compile(r'\s*(-?[0-9]{1,18})\s*', re.ASCII)
+INT_RE = re.compile(r'\s*(-?[0-9]{1,18})\s*', re.ASCII)
+_INT = INT_RE
 _UINT = re.compile(r'\s*([0-9]{1,18})\s*', re.ASCII)
 
 

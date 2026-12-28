@@ -19,7 +19,7 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
-      - run: python -m pytest -q
+      - run: python -m pytest -q -n auto
       - name: Tag must match version.py
         run: |
           v=$(python -c "from jmeter_reporter import version; print(version.__version__)")

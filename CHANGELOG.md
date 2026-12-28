@@ -18,11 +18,21 @@ The Excel report is covered by a golden test: it does not change between version
   the ANSI code page, e.g. cp1252). Such streams are switched to UTF-8.
 - TUI: an XML field change that arrived while the app was closing raised `NoMatches`.
 - `samples/` is checked out byte for byte on Windows (`.gitattributes`), no CRLF.
+- XML cross-check: a format change of the Performance plugin is no longer silent. Unknown or
+  renamed fields, unknown sections, non-numeric values and metrics missing from the whole
+  file are reported as warnings ("dashBoard_jmeter.xml: нет поля <currentBuild95Line> ...").
+- `dashBoard_jmeter.xml` is parsed by its tags, not by lines: a file in one line, with CRLF
+  or without indentation reads the same; labels with `>` (`Login -> Home`) work.
 
 ### Changed
 - TUI: when a JTL is picked, the two XML files are also looked for one and two folders above
   it (Jenkins archives keep `reports/jmeter.jtl` and the XML in `archive/`). The log says
   where each XML was found or asks to pick it in the tree.
+- Faster report: the raw data sheet is written about 1.5x faster (600 000 rows: 62 s -> 44 s,
+  memory unchanged at ~35 MB). The sheet is byte for byte the same (property test against
+  the old writer).
+- Tests run in parallel (`pytest -n auto`, pytest-xdist in requirements-dev): ~15 s instead
+  of ~65 s. The runpy warning in the config test is gone.
 
 ## [2.0.1] - 2026-11-12
 

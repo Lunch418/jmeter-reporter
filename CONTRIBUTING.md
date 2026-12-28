@@ -5,7 +5,7 @@
 ```
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
-python -m pytest -q
+python -m pytest -q -n auto   # parallel; without -n: one process, slower
 ruff check .
 ```
 

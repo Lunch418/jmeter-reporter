@@ -2,9 +2,9 @@
 
 standardResults.xml  - valid XML, one <api> per label with samples/average/min/
                        median/ninetieth/ninetyFifth/max/errors.
-dashBoard_jmeter.xml - NOT valid XML (tags look like <01. Step name>), so it is
-                       read line by line: sections <average>, <median>,
-                       <percentile> with currentBuildAvg/Med/90Line/95Line.
+dashBoard_jmeter.xml - NOT valid XML (tags look like <01. Step name>), so its
+                       tags are read with a regex and a stack: sections <average>,
+                       <median>, <percentile> with currentBuildAvg/Med/90Line/95Line.
 """
 import re
 import xml.etree.ElementTree as ET
@@ -30,9 +30,6 @@ DASHBOARD_FIELDS = {
 # Перцентили, для которых в статистике есть отдельное значение по формуле Jenkins.
 JENKINS_KEYS = {'median': 'jenkins_median', 'p90': 'jenkins_p90', 'p95': 'jenkins_p95'}
 
-_FIELD_RE = re.compile(r'^\s*<(currentBuild\w+)>\s*(-?[\d.]+)\s*</\1>\s*$')
-_SECTION_RE = re.compile(r'^<(average|median|percentile)>\s*$')
-_LABEL_OPEN_RE = re.compile(r'^\s*<(.+)>\s*$')
 
 
 def _number(text):
@@ -43,8 +40,21 @@ def _number(text):
     return int(value) if value.is_integer() else value
 
 
-def parse_standard_results(path, error_cls=ValueError):
-    """label -> {stats key: number} from standardResults.xml."""
+def _note(notes, text):
+    if notes is not None and text not in notes:
+        notes.append(text)
+
+
+# Теги <api> в standardResults.xml, которые известны, но не сверяются.
+_STANDARD_KNOWN = {'uri', 'httpCode'}
+
+
+def parse_standard_results(path, error_cls=ValueError, notes=None):
+    """label -> {stats key: number} from standardResults.xml.
+
+    notes - необязательный список: в него пишутся признаки того, что формат
+    файла не совпадает с ожидаемым (незнакомые или пропавшие поля).
+    """
     try:
         with open(path, 'rb') as handle:
             data = handle.read()
@@ -54,55 +64,116 @@ def parse_standard_results(path, error_cls=ValueError):
     except (ET.ParseError, OSError, ValueError) as exc:
         raise error_cls(f"Не удалось прочитать '{path}' как XML: {exc}")
     result = {}
+    seen = set()
     for api in root.iter('api'):
         label = (api.findtext('uri') or '').strip()
         if not label:
             continue
+        for child in api:
+            if child.tag not in STANDARD_FIELDS and child.tag not in _STANDARD_KNOWN:
+                _note(notes, f'standardResults.xml: незнакомое поле <{child.tag}> пропущено '
+                             f'(формат плагина мог измениться)')
         values = {}
         for tag, (key, _tol) in STANDARD_FIELDS.items():
             number = _number(api.findtext(tag))
             if number is not None:
                 values[key] = number
+                seen.add(tag)
         result[label] = values
     if not result:
         raise error_cls(f"В '{path}' нет данных <api>: это точно standardResults.xml?")
+    for tag in STANDARD_FIELDS:
+        if tag not in seen:
+            _note(notes, f'standardResults.xml: нет поля <{tag}> - эта метрика не сверяется')
     return result
 
 
-def parse_dashboard(path, error_cls=ValueError):
-    """label -> {stats key: number} from dashBoard_jmeter.xml (not valid XML)."""
+# Разделы dashBoard_jmeter.xml со значениями. absoluteDefinition и
+# relativeDefinition - пороги плагина, для сверки не нужны.
+_DASHBOARD_SECTIONS = {'average', 'median', 'percentile'}
+_DASHBOARD_SKIP = {'absoluteDefinition', 'relativeDefinition'}
+# Метка может содержать '>' ('Шаг -> далее'): тег заканчивается на том '>',
+# после которого до следующего '<' (или до конца файла) нет другого '>'.
+_TAG_RE = re.compile(r'<(/?)([^<]*?)>(?=[^<>]*(?:<|$))')
+
+
+def _dashboard_leaves(text):
+    """(путь из имен тегов, текст) для каждого тега без вложенных тегов.
+
+    Файл не является XML (метки - имена тегов, в них пробелы и точки), поэтому
+    разбираем теги регулярным выражением со стеком. Переносы строк и отступы
+    не важны: файл может быть и в одну строку.
+    """
+    stack = []  # [name, end of opening tag, has children]
+    for m in _TAG_RE.finditer(text):
+        closing, name = m.group(1), m.group(2).strip()
+        if not name or name[0] in '?!' or name.endswith('/'):
+            continue
+        if not closing:
+            if stack:
+                stack[-1][2] = True
+            stack.append([name, m.end(), False])
+            continue
+        # Закрывающий тег: ищем парный открывающий (лишние незакрытые отбрасываем).
+        for i in range(len(stack) - 1, -1, -1):
+            if stack[i][0] == name:
+                break
+        else:
+            continue
+        opened = stack[i]
+        path = [item[0] for item in stack[:i + 1]]
+        del stack[i:]
+        if not opened[2]:
+            yield path, text[opened[1]:m.start()]
+
+
+def parse_dashboard(path, error_cls=ValueError, notes=None):
+    """label -> {stats key: number} from dashBoard_jmeter.xml (not valid XML).
+
+    notes - необязательный список для признаков смены формата.
+    """
     try:
         with open(path, 'r', encoding='utf-8', errors='replace') as f:
-            lines = f.read().splitlines()
+            text = f.read()
     except OSError as exc:
         raise error_cls(f"Не удалось прочитать '{path}': {exc}")
     result = {}
-    section = None
-    label = None
-    for line in lines:
-        m = _SECTION_RE.match(line.strip())
-        if m:
-            section = m.group(1)
-            label = None
+    sections = set()
+    seen_fields = set()
+    for tags, value in _dashboard_leaves(text):
+        if tags and tags[0] == 'results':
+            tags = tags[1:]
+        if not tags:
             continue
-        if line.strip() in ('</average>', '</median>', '</percentile>'):
-            section = None
+        section = tags[0]
+        sections.add(section)
+        if section in _DASHBOARD_SKIP:
             continue
-        if section is None:
+        if section not in _DASHBOARD_SECTIONS:
+            _note(notes, f'dashBoard_jmeter.xml: незнакомый раздел <{section}> пропущен '
+                         f'(формат плагина мог измениться)')
             continue
-        m = _FIELD_RE.match(line)
-        if m:
-            if label is not None and m.group(1) in DASHBOARD_FIELDS:
-                key = DASHBOARD_FIELDS[m.group(1)][0]
-                number = _number(m.group(2))
-                if number is not None:
-                    result.setdefault(label, {})[key] = number
+        if len(tags) != 3:
+            _note(notes, f'dashBoard_jmeter.xml: в разделе <{section}> неожиданная '
+                         f'вложенность тегов - формат плагина мог измениться')
             continue
-        m = _LABEL_OPEN_RE.match(line)
-        if m and not m.group(1).startswith('/'):
-            label = m.group(1)
+        label, field = tags[1], tags[2]
+        if field not in DASHBOARD_FIELDS:
+            if field.startswith('currentBuild'):
+                _note(notes, f'dashBoard_jmeter.xml: незнакомое поле <{field}> пропущено '
+                             f'(формат плагина мог измениться)')
+            continue
+        number = _number(value.strip())
+        if number is None:
+            _note(notes, f'dashBoard_jmeter.xml: в <{field}> не число: {value.strip()[:20]!r}')
+            continue
+        result.setdefault(label, {})[DASHBOARD_FIELDS[field][0]] = number
+        seen_fields.add(field)
     if not result:
         raise error_cls(f"В '{path}' нет данных: это точно dashBoard_jmeter.xml?")
+    for field in DASHBOARD_FIELDS:
+        if field not in seen_fields:
+            _note(notes, f'dashBoard_jmeter.xml: нет поля <{field}> - эта метрика не сверяется')
     return result
 
 

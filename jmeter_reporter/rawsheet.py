@@ -23,12 +23,8 @@ MAX_CELL_CHARS = 32767  # Excel limit
 
 
 def _text_cell(ref, style, value, counter):
-    text = ILLEGAL_CHARACTERS_RE.sub('', value)
-    if len(text) > MAX_CELL_CHARS:
-        counter[0] += 1
-        text = text[:MAX_CELL_CHARS]
     return (f'<c r="{ref}" s="{style}" t="inlineStr"><is>'
-            f'<t xml:space="preserve">{escape(text)}</t></is></c>')
+            f'<t xml:space="preserve">{_escaped_text(value, counter)}</t></is></c>')
 
 
 def _number_cell(ref, style, value):
@@ -47,6 +43,60 @@ def row_xml(number, values, style, letters, counter=None):
         else:
             cells.append(_text_cell(ref, style, str(value), counter))
     return f'<row r="{number}">{"".join(cells)}</row>'
+
+
+_TEXT_CACHE_MAX_LEN = 256     # короткие значения (метка, код ответа, поток) повторяются
+_TEXT_CACHE_MAX_ITEMS = 50000  # ограничение памяти кэша
+
+
+def _rows_xml(rows, total_rows, headers, numeric_columns, style, letters, cut):
+    """XML строк листа, начиная со второй. Дает тот же результат, что row_xml
+    (тест сравнивает), но в несколько раз быстрее: это самый горячий цикл
+    программы (каждая ячейка JTL)."""
+    int_match = jtl.INT_RE.fullmatch
+    numeric = [header in numeric_columns for header in headers]
+    columns = list(zip(headers, numeric, [f'<c r="{letter}' for letter in letters]))
+    empty = f'" s="{style}"/>'
+    number = f'" s="{style}"><v>'
+    text = f'" s="{style}" t="inlineStr"><is><t xml:space="preserve">'
+    cache = {}
+    written = 0
+    for row in rows:
+        if written >= total_rows:
+            return
+        n = str(written + 2)
+        cells = [f'<row r="{n}">']
+        add = cells.append
+        for header, is_numeric, ref in columns:
+            value = row.get(header, '')
+            if value == '':  # empty cell keeps its border, like openpyxl does
+                add(ref + n + empty)
+                continue
+            if is_numeric:
+                match = int_match(value)
+                if match:
+                    add(f'{ref}{n}{number}{int(match.group(1))}</v></c>')
+                    continue
+            escaped = cache.get(value)
+            if escaped is None:
+                was_cut = cut[0]
+                escaped = _escaped_text(value, cut)
+                # обрезанное не кэшируем: каждая обрезка должна попасть в счетчик
+                if (cut[0] == was_cut and len(value) <= _TEXT_CACHE_MAX_LEN
+                        and len(cache) < _TEXT_CACHE_MAX_ITEMS):
+                    cache[value] = escaped
+            add(f'{ref}{n}{text}{escaped}</t></is></c>')
+        add('</row>')
+        written += 1
+        yield ''.join(cells)
+
+
+def _escaped_text(value, counter):
+    text = ILLEGAL_CHARACTERS_RE.sub('', str(value))
+    if len(text) > MAX_CELL_CHARS:
+        counter[0] += 1
+        text = text[:MAX_CELL_CHARS]
+    return escape(text)
 
 
 def fill_sheet(src, dst, sheet_index, rows, style, numeric_columns, headers, total_rows):
@@ -85,16 +135,9 @@ def fill_sheet(src, dst, sheet_index, rows, style, numeric_columns, headers, tot
             with zout.open(info, 'w', force_zip64=True) as out:
                 out.write((head + '<sheetData>' + header_row).encode('utf-8'))
                 chunk = []
-                for row in rows:
-                    if written >= total_rows:
-                        break
-                    values = []
-                    for header in headers:
-                        value = row.get(header, '')
-                        if header in numeric_columns and jtl.is_int(value):
-                            value = jtl.to_int(value)
-                        values.append(value)
-                    chunk.append(row_xml(written + 2, values, style, letters, cut))
+                for row in _rows_xml(rows, total_rows, headers, numeric_columns, style,
+                                     letters, cut):
+                    chunk.append(row)
                     written += 1
                     if len(chunk) >= 500:
                         out.write(''.join(chunk).encode('utf-8'))

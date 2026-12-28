@@ -89,14 +89,16 @@ def create_excel_report(jtl_file, output_file, tz=None, step_pattern=DEFAULT_STE
 
     # Сверка с XML-артефактами Jenkins (необязательная).
     check_rows = []
+    format_notes = []  # признаки того, что формат XML не тот, что мы знаем
     if standard_xml:
         check_rows += verify.compare(
-            stats, verify.parse_standard_results(standard_xml, _errors.ReportError),
+            stats, verify.parse_standard_results(standard_xml, _errors.ReportError, format_notes),
             'standardResults.xml')
     if dashboard_xml:
         check_rows += verify.compare(
-            stats, verify.parse_dashboard(dashboard_xml, _errors.ReportError),
+            stats, verify.parse_dashboard(dashboard_xml, _errors.ReportError, format_notes),
             'dashBoard_jmeter.xml')
+    warnings.extend(format_notes)
     check = verify.summarize(check_rows) if (standard_xml or dashboard_xml) else None
     if check and not check['ok']:
         warnings_after = (f"сверка с XML: {check['mismatches']} расхождений из "
