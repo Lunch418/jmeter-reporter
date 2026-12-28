@@ -15,6 +15,7 @@ import sys
 from . import compare
 from . import config
 from . import export
+from . import safety
 from . import sla
 from . import stats
 from . import workflow
@@ -141,6 +142,7 @@ def build_parser():
 
 
 def main(argv=None):
+    safety.utf8_console()
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)

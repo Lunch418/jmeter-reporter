@@ -1,3 +1,4 @@
+import io
 import pytest
 
 pytest.importorskip("rich")  # comes with textual; the interface is optional
@@ -9,7 +10,7 @@ from jmeter_reporter.errors import ReportError
 
 
 def _text(renderable, width=100):
-    console = Console(width=width, record=True, file=open('/dev/null', 'w'))
+    console = Console(width=width, record=True, file=io.StringIO())
     console.print(renderable)
     return console.export_text()
 

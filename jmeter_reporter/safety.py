@@ -1,4 +1,7 @@
-"""Spreadsheet formula injection guards (labels and responses come from the system under test)."""
+"""Spreadsheet formula injection guards (labels and responses come from the system under test)
+and console output that does not crash on non-UTF-8 terminals."""
+import codecs
+import sys
 
 FORMULA_TRIGGERS = ('=', '+', '-', '@', '\t', '\r')
 
@@ -24,3 +27,23 @@ def printable(text):
     A label like '01. x\\x1b[1A\\x1b[2KPASS' could otherwise erase a FAIL line in the log.
     """
     return ''.join(ch if ch.isprintable() else '?' for ch in str(text))
+
+
+def utf8_console(streams=None):
+    """Switch stdout/stderr to UTF-8 when they cannot print Cyrillic.
+
+    On Windows a redirected stream (a pipe, a file, a CI log, a Jenkins agent) gets the
+    ANSI code page, e.g. cp1252, and the first Russian message raised UnicodeEncodeError.
+    A real Windows console and Linux are UTF-8 already and are left alone.
+    """
+    for stream in streams or (sys.stdout, sys.stderr):
+        try:
+            name = codecs.lookup(stream.encoding or 'ascii').name
+        except (AttributeError, LookupError):
+            name = ''
+        if name in ('utf-8', 'utf-16', 'utf-32'):
+            continue
+        try:
+            stream.reconfigure(encoding='utf-8', errors='replace')
+        except (AttributeError, ValueError, OSError):
+            pass  # not a text stream we can change (a test double): leave it

@@ -13,12 +13,14 @@ ROOT = Path(__file__).resolve().parent.parent
 BLOCK = ('import sys\n'
          "for name in ('openpyxl', 'textual', 'rich', 'tomli', 'tomllib', 'et_xmlfile'):\n"
          '    sys.modules[name] = None\n'
-         'sys.path.insert(0, %r)\n' % str(ROOT))
+         'sys.path.insert(0, %r)\n'
+         'from jmeter_reporter.safety import utf8_console\n'
+         'utf8_console()\n' % str(ROOT))
 
 
 def run_blocked(code, cwd):
     return subprocess.run([sys.executable, '-I', '-c', BLOCK + code], cwd=str(cwd),
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, encoding='utf-8', errors='replace')
 
 
 @pytest.fixture
@@ -89,3 +91,24 @@ def test_tui_explains_what_is_missing(work):
                          cwd=str(ROOT), capture_output=True, text=True)
     assert out.returncode != 0
     assert 'textual' in out.stderr and 'Traceback' not in out.stderr
+
+
+def test_russian_output_on_a_cp1252_pipe_does_not_crash(tmp_path):
+    # Windows gives a redirected stream the ANSI code page: the first Russian line crashed.
+    make_sample.write_jtl(tmp_path / 'a.jtl', iterations=2, seed=1)
+    out = subprocess.run([sys.executable, str(ROOT / 'cli.py'), 'check', 'a.jtl'], cwd=str(tmp_path),
+                         capture_output=True, env={**__import__('os').environ, 'PYTHONIOENCODING': 'cp1252'})
+    assert b'Traceback' not in out.stderr, out.stderr.decode('utf-8', 'replace')
+    assert 'Нет раздела [sla]' in out.stderr.decode('utf-8')
+
+
+def test_utf8_console_leaves_utf8_streams_alone():
+    import io
+    from jmeter_reporter.safety import utf8_console
+    ok = io.TextIOWrapper(io.BytesIO(), encoding='utf-8')
+    bad = io.TextIOWrapper(io.BytesIO(), encoding='cp1252')
+    utf8_console([ok, bad, object()])  # object(): not a stream, must be ignored
+    assert ok.encoding == 'utf-8' and bad.encoding == 'utf-8'
+    bad.write('Готово')
+    bad.flush()
+    assert bad.buffer.getvalue().decode('utf-8') == 'Готово'

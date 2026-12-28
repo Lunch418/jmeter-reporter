@@ -99,7 +99,7 @@ def write_xml(folder, rows, skew=0, which=('std', 'dash')):
 
 def run_cli(*args):
     proc = subprocess.run([sys.executable, str(ROOT / 'convert.py'), *map(str, args)],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, encoding='utf-8', errors='replace')
     return proc.returncode, proc.stdout + proc.stderr
 
 

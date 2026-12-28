@@ -1,4 +1,5 @@
 import asyncio
+import io
 import time
 from pathlib import Path
 
@@ -236,7 +237,7 @@ def test_build_with_missing_xml_shows_error(tmp_path, sample_jtl):
 
 def _preview_text(app):
     from rich.console import Console
-    console = Console(width=140, record=True, file=open('/dev/null', 'w'))
+    console = Console(width=140, record=True, file=io.StringIO())
     console.print(app.query_one('#preview', Static).content)
     return console.export_text()
 
@@ -737,12 +738,13 @@ def test_backspace_in_tree_goes_up(tmp_path):
 
 def test_up_at_filesystem_root_is_harmless():
     async def scenario():
-        app = tui.ReportApp('/')
+        root = Path(Path.cwd().anchor)  # '/' on Linux, 'D:\\' on Windows
+        app = tui.ReportApp(root)
         async with app.run_test() as pilot:
             await pilot.pause()
             app.action_folder_up()
             await pilot.pause()
-            assert str(app.start_dir) == '/'
+            assert app.start_dir == root.resolve()
 
     run(scenario())
 

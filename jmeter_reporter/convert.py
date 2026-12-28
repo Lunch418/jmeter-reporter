@@ -438,6 +438,7 @@ def parse_args(argv):
 
 def main(argv=None):
     """Точка входа. Коды выхода те же, что у cli.py: 0 - готово, 2 - ошибка входных данных."""
+    _safety.utf8_console()
     argv = sys.argv[1:] if argv is None else list(argv)
     if '-h' in argv or '--help' in argv:
         print(USAGE)

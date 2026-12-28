@@ -17,6 +17,7 @@ try:
     from textual.app import App, ComposeResult
     from textual.binding import Binding
     from textual.containers import Horizontal, Vertical, VerticalScroll
+    from textual.css.query import NoMatches
     from textual.theme import Theme
     from textual.widgets import DirectoryTree, Input, RichLog, Select, Static
 except ImportError as _exc:  # the interface is optional: the CLI works without it
@@ -434,7 +435,10 @@ class ReportApp(App):
 
     @on(Input.Changed, '#standard, #dashboard')
     def _xml_changed(self, event):
-        self._refresh_notes()
+        try:
+            self._refresh_notes()
+        except NoMatches:
+            pass  # the change arrived while the app is closing: the fields are already gone
 
     @on(Input.Submitted, '#jtl, #output, #standard, #dashboard, #tz-custom, #steps')
     def _submitted(self, event):

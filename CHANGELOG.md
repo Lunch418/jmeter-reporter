@@ -13,6 +13,12 @@ The Excel report is covered by a golden test: it does not change between version
 - XML cross-check: a step whose label has `:` or `/` is found in `dashBoard_jmeter.xml`,
   where the plugin writes `_` instead (only when exactly one step matches).
 
+- Windows: `convert.py` and `cli.py` crashed with `UnicodeEncodeError` (exit code 3) on the
+  first Russian message when the output went to a pipe, a file or a CI log (the stream gets
+  the ANSI code page, e.g. cp1252). Such streams are switched to UTF-8.
+- TUI: an XML field change that arrived while the app was closing raised `NoMatches`.
+- `samples/` is checked out byte for byte on Windows (`.gitattributes`), no CRLF.
+
 ### Changed
 - TUI: when a JTL is picked, the two XML files are also looked for one and two folders above
   it (Jenkins archives keep `reports/jmeter.jtl` and the XML in `archive/`). The log says

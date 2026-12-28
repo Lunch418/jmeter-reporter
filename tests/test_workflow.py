@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from jmeter_reporter import config
@@ -29,7 +31,7 @@ def test_exports_and_comparison(sample_jtl, slow_jtl, tmp_path):
     result = workflow.run_extras(str(sample_jtl), str(out), baseline=str(slow_jtl),
                                  exports=['html', 'csv'])
     assert result['comparison'] is not None and result['verdict'] is None
-    assert sorted(p.split('/')[-1] for p in result['files']) == [
+    assert sorted(Path(p).name for p in result['files']) == [
         'r.csv', 'r.html', 'r_compare.xlsx']
     assert all((tmp_path / n).exists() for n in ('r.csv', 'r.html', 'r_compare.xlsx'))
 
