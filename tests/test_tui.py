@@ -141,7 +141,42 @@ def test_find_xml_artifacts(tmp_path):
     std, dash = tui.find_xml_artifacts(tmp_path / 'run.jtl')
     assert Path(std).name == 'standardResults.xml'
     assert Path(dash).name == 'DashBoard_jmeter.xml'
-    assert tui.find_xml_artifacts(tmp_path / 'nope' / 'run.jtl') == ('', '')
+
+
+def test_find_xml_artifacts_nothing_found(tmp_path):
+    empty = tmp_path / 'a' / 'b'
+    empty.mkdir(parents=True)
+    assert tui.find_xml_artifacts(empty / 'run.jtl') == ('', '')
+    assert tui.find_xml_artifacts(empty / 'nope' / 'run.jtl') == ('', '')
+
+
+def test_find_xml_artifacts_in_parent_folder(tmp_path):
+    # Jenkins archive layout: archive/reports/jmeter.jtl, archive/*.xml
+    archive = tmp_path / 'archive'
+    (archive / 'reports').mkdir(parents=True)
+    (archive / 'standardResults.xml').write_text('x')
+    (archive / 'dashBoard_jmeter.xml').write_text('x')
+    std, dash = tui.find_xml_artifacts(archive / 'reports' / 'jmeter.jtl')
+    assert Path(std) == archive / 'standardResults.xml'
+    assert Path(dash) == archive / 'dashBoard_jmeter.xml'
+
+
+def test_find_xml_artifacts_nearest_folder_wins(tmp_path):
+    reports = tmp_path / 'reports'
+    reports.mkdir()
+    (tmp_path / 'standardResults.xml').write_text('x')
+    (tmp_path / 'dashBoard_jmeter.xml').write_text('x')
+    (reports / 'standardResults.xml').write_text('x')
+    std, dash = tui.find_xml_artifacts(reports / 'jmeter.jtl')
+    assert Path(std) == reports / 'standardResults.xml'      # next to the JTL
+    assert Path(dash) == tmp_path / 'dashBoard_jmeter.xml'   # only one level up
+
+
+def test_find_xml_artifacts_stops_after_search_levels(tmp_path):
+    deep = tmp_path / 'a' / 'b' / 'c'
+    deep.mkdir(parents=True)
+    (tmp_path / 'standardResults.xml').write_text('x')  # 3 levels above: too far
+    assert tui.find_xml_artifacts(deep / 'run.jtl') == ('', '')
 
 
 def test_selecting_jtl_autodetects_xml_and_builds_with_check(tmp_path, sample_jtl, sample_xml):

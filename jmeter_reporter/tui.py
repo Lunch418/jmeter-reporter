@@ -111,22 +111,35 @@ def classify_xml(path):
     return 'dashboard' if 'dash' in Path(path).name.lower() else 'standard'
 
 
+# How many folders above the JTL to look for the XML. Jenkins archives keep the JTL in
+# archive/reports/ and the two XML files in archive/, one level up.
+XML_SEARCH_LEVELS = 2
+
+
 def find_xml_artifacts(jtl_path):
-    """Look for the two Jenkins XML files next to the JTL. Returns (standard, dashboard)."""
-    folder = Path(jtl_path).parent
+    """Look for the two Jenkins XML files next to the JTL, then in the folders above it.
+
+    The nearest folder wins, so XML next to the JTL beat the ones higher up.
+    Returns (standard, dashboard); a file that was not found is ''.
+    """
     standard = dashboard = ''
-    try:
-        entries = sorted(folder.iterdir())
-    except OSError:
-        return standard, dashboard
-    for entry in entries:
-        name = entry.name.lower()
-        if not entry.is_file() or not name.endswith('.xml'):
+    folders = [Path(jtl_path).parent]
+    folders += list(folders[0].parents)[:XML_SEARCH_LEVELS]
+    for folder in folders:
+        try:
+            entries = sorted(folder.iterdir())
+        except OSError:
             continue
-        if name.startswith('standardresults') and not standard:
-            standard = str(entry)
-        elif name.startswith('dashboard') and not dashboard:
-            dashboard = str(entry)
+        for entry in entries:
+            name = entry.name.lower()
+            if not name.endswith('.xml') or not entry.is_file():
+                continue
+            if name.startswith('standardresults') and not standard:
+                standard = str(entry)
+            elif name.startswith('dashboard') and not dashboard:
+                dashboard = str(entry)
+        if standard and dashboard:
+            break
     return standard, dashboard
 
 
@@ -392,6 +405,11 @@ class ReportApp(App):
         standard, dashboard = find_xml_artifacts(path)
         self.query_one('#standard', Input).value = standard
         self.query_one('#dashboard', Input).value = dashboard
+        for label, found in (('standardResults.xml', standard), ('dashBoard_jmeter.xml', dashboard)):
+            if found:
+                self.say(f'{label}: {short_path(found)}', DIM)
+            else:
+                self.say(f'{label} не найден рядом с JTL - выберите его в дереве (Enter)', WARN)
         self._show_preview(path)
 
     @on(DirectoryTree.NodeHighlighted)
