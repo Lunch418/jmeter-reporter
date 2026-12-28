@@ -386,7 +386,7 @@ XML Jenkins везде, кроме `samples/`.
 
 ```bash
 pip install -r requirements-dev.txt
-python3 -m pytest -q -n auto   # параллельно, около 15 с; без -n около минуты
+python3 -m pytest -q -n auto   # параллельно, около 10 с; без -n около 40 с
 ```
 
 Или в Docker (сборка падает, если тесты не проходят):

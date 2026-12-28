@@ -31,8 +31,9 @@ The Excel report is covered by a golden test: it does not change between version
 - Faster report: the raw data sheet is written about 1.5x faster (600 000 rows: 62 s -> 44 s,
   memory unchanged at ~35 MB). The sheet is byte for byte the same (property test against
   the old writer).
-- Tests run in parallel (`pytest -n auto`, pytest-xdist in requirements-dev): ~15 s instead
-  of ~65 s. The runpy warning in the config test is gone.
+- Tests run in parallel (`pytest -n auto`, pytest-xdist in requirements-dev) and the TUI
+  tests wait for events instead of fixed sleeps: ~9 s instead of ~65 s. The runpy warning in
+  the config test is gone.
 
 ## [2.0.1] - 2026-11-12
 

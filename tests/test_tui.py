@@ -253,13 +253,13 @@ async def _finish_build(app, pilot):
     while any(w.group in ('build', 'preview')
               and w.state in (WorkerState.PENDING, WorkerState.RUNNING) for w in app.workers):
         assert time.monotonic() < deadline, 'worker did not finish in 60 s'
-        await pilot.pause(0.02)
+        await pilot.pause(0.01)
     await pilot.pause()
 
 
 async def _wait_preview(pilot, app, needle):
-    for _ in range(100):
-        await pilot.pause(0.05)
+    for _ in range(500):
+        await pilot.pause(0.01)
         if needle in _preview_text(app):
             return
     raise AssertionError(f'{needle!r} not in preview: {_preview_text(app)!r}')

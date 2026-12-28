@@ -176,23 +176,23 @@ async def _drive(app, pilot, root, target):
         if want.is_dir() and tree.cursor_node.is_expanded:
             continue
         await pilot.press('enter')
-        for _ in range(40):
-            await pilot.pause(0.05)
+        for _ in range(400):
+            await pilot.pause()
             if want.is_file() or tree.cursor_node.is_expanded:
                 break
-    await pilot.pause(0.1)
+    await pilot.pause()
 
 
 async def _build(app, pilot):
     from textual.worker import WorkerState
     await pilot.press('ctrl+r')
-    await pilot.pause(0.1)
+    await pilot.pause()
     deadline = time.monotonic() + 60
     while any(w.group in ('build', 'preview')
               and w.state in (WorkerState.PENDING, WorkerState.RUNNING) for w in app.workers):
         assert time.monotonic() < deadline, 'build did not finish in 60 s'
-        await pilot.pause(0.05)
-    await pilot.pause(0.1)
+        await pilot.pause(0.01)
+    await pilot.pause()
 
 
 def _scenario(root, jtl, picks=()):
@@ -203,7 +203,7 @@ def _scenario(root, jtl, picks=()):
     async def go():
         app = tui.ReportApp(root)
         async with app.run_test(size=(170, 46)) as pilot:
-            await pilot.pause(0.2)
+            await pilot.pause()
             await _drive(app, pilot, root, jtl)
             for xml in picks:
                 await _drive(app, pilot, root, xml)
