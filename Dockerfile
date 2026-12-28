@@ -2,7 +2,7 @@
 
 # ---- base: runtime dependencies only ----
 # Pinned by digest: the build does not change under our feet. Dependabot bumps it.
-FROM python:3.12-slim@sha256:b18b261e1b4974b4f321451ad5251ded85abb22c2b8b262da527dda1d031ab30 AS base
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS base
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     TERM=xterm-256color \
