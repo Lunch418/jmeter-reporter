@@ -7,6 +7,7 @@
 Keys: Ctrl+R build, Ctrl+O files, Ctrl+U folder up, Ctrl+B open folder,
 Ctrl+F file type, Tab next field, Ctrl+Q quit.
 """
+import functools
 import os
 import sys
 from pathlib import Path
@@ -182,6 +183,26 @@ class FileTree(DirectoryTree):
                     or path.suffix.lower() in self.extensions:
                 result.append(path)
         return result
+
+
+def _ui_event(handler):
+    """Обработчик события интерфейса, которое может прийти уже при закрытии программы.
+
+    Textual доставляет сообщения из очереди и после того, как экран разобран
+    (например Input.Changed от последней правки поля). Тогда query_one дает
+    NoMatches: это не ошибка, событие просто опоздало. Признак закрытия - поле
+    #jtl исчезло (в работающей программе оно есть всегда). Если поле на месте,
+    NoMatches означает настоящую ошибку и не скрывается.
+    """
+    @functools.wraps(handler)
+    def wrapper(self, *args, **kwargs):
+        try:
+            return handler(self, *args, **kwargs)
+        except NoMatches:
+            if self.query('#jtl'):
+                raise
+            return None
+    return wrapper
 
 
 class ReportApp(App):
@@ -392,6 +413,7 @@ class ReportApp(App):
     # ------------------------------------------------------------ events ----
 
     @on(DirectoryTree.FileSelected)
+    @_ui_event
     def _file_selected(self, event):
         path = Path(event.path)
         if path.suffix.lower() == '.xml':
@@ -414,12 +436,14 @@ class ReportApp(App):
         self._show_preview(path)
 
     @on(DirectoryTree.NodeHighlighted)
+    @_ui_event
     def _node_highlighted(self, event):
         data = event.node.data
         if data is not None and Path(data.path).is_file():
             self._show_preview(Path(data.path))
 
     @on(Input.Submitted, '#dir')
+    @_ui_event
     def _dir_submitted(self, event):
         if not event.value.strip():  # an emptied field: put the current folder back
             event.input.value = str(self.start_dir)
@@ -427,6 +451,7 @@ class ReportApp(App):
         self._set_root(event.value)
 
     @on(Input.Changed, '#output')
+    @_ui_event
     def _output_changed(self, event):
         # Auto-fill also triggers Changed, so compare with the expected value.
         jtl = self.query_one('#jtl', Input).value.strip()
@@ -434,13 +459,12 @@ class ReportApp(App):
         self._output_touched = bool(event.value) and event.value != expected
 
     @on(Input.Changed, '#standard, #dashboard')
+    @_ui_event
     def _xml_changed(self, event):
-        try:
-            self._refresh_notes()
-        except NoMatches:
-            pass  # the change arrived while the app is closing: the fields are already gone
+        self._refresh_notes()
 
     @on(Input.Submitted, '#jtl, #output, #standard, #dashboard, #tz-custom, #steps')
+    @_ui_event
     def _submitted(self, event):
         self.action_build()
 

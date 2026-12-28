@@ -16,7 +16,9 @@ The Excel report is covered by a golden test: it does not change between version
 - Windows: `convert.py` and `cli.py` crashed with `UnicodeEncodeError` (exit code 3) on the
   first Russian message when the output went to a pipe, a file or a CI log (the stream gets
   the ANSI code page, e.g. cp1252). Such streams are switched to UTF-8.
-- TUI: an XML field change that arrived while the app was closing raised `NoMatches`.
+- TUI: an event (field change, file pick, Enter) that arrived while the app was closing raised
+  `NoMatches`. All UI event handlers now ignore such late events; while the window is open
+  a missing widget is still an error.
 - `samples/` is checked out byte for byte on Windows (`.gitattributes`), no CRLF.
 - XML cross-check: a format change of the Performance plugin is no longer silent. Unknown or
   renamed fields, unknown sections, non-numeric values and metrics missing from the whole

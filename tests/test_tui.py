@@ -839,3 +839,36 @@ def test_window_title_failure_never_breaks_the_app(tmp_path):
             app.set_window_title('x')  # must not raise
 
     run(scenario())
+
+
+def test_late_ui_event_while_closing_is_ignored(tmp_path):
+    """Input.Changed can be delivered after the screen is gone: no NoMatches crash."""
+    from types import SimpleNamespace
+
+    async def scenario():
+        app = tui.ReportApp(tmp_path)
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            for widget in list(app.screen.children):
+                await widget.remove()
+            late = SimpleNamespace(value='x.xlsx', input=None)
+            app._output_changed(late)  # #jtl is gone: the app is closing, ignored
+            app._xml_changed(late)
+
+    run(scenario())
+
+
+def test_real_missing_widget_is_not_hidden(tmp_path):
+    """While #jtl exists, NoMatches from a handler is a real bug and must surface."""
+    from textual.css.query import NoMatches
+
+    async def scenario():
+        app = tui.ReportApp(tmp_path)
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            await app.query_one('#output').remove()
+            with pytest.raises(NoMatches):
+                app._file_selected(tui.DirectoryTree.FileSelected(
+                    app.query_one(tui.FileTree).root, tmp_path / 'a.jtl'))
+
+    run(scenario())
