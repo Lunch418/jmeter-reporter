@@ -34,9 +34,14 @@ jobs:
       - run: pip install -r requirements-dev.txt openpyxl==3.0.10
       - run: python -m pytest -q
 
-  windows:
-    runs-on: windows-latest
-    continue-on-error: true   # not yet proven green; reported but does not block
+  # Windows and macOS block like Linux: a red job makes the whole run red.
+  other-os:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    name: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'macos' }}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
