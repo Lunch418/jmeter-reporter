@@ -57,6 +57,19 @@ def test_label_with_trailing_space_matches():
     assert all(r['ok'] for r in rows)
 
 
+def test_dashboard_label_with_replaced_colon_and_slash_matches():
+    # плагин Performance пишет в dashBoard_jmeter.xml '_' вместо ':' и '/'
+    stats = [{'label': 'Note: a/b. ', 'avg': 0, 'median': 0, 'p90': 0, 'p95': 0}]
+    rows = verify.compare(stats, {'Note_ a_b. ': {'avg': 0, 'median': 0}}, 'dash')
+    assert rows and all(r['ok'] for r in rows)
+
+
+def test_replaced_label_is_not_guessed_when_ambiguous():
+    stats = [{'label': 'A:b', 'avg': 1}, {'label': 'A/b', 'avg': 2}]
+    rows = verify.compare(stats, {'A_b': {'avg': 1}}, 'dash')
+    assert rows[0]['actual'] is None and not rows[0]['ok']
+
+
 def test_label_missing_in_jtl_is_flagged():
     rows = verify.compare([], {'Ghost': {'avg': 1}}, 'x')
     assert rows[0]['actual'] is None and not rows[0]['ok']

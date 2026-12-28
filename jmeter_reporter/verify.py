@@ -110,6 +110,15 @@ def _tolerance(key):
     return 0
 
 
+# В dashBoard_jmeter.xml метка становится именем тега, и плагин Performance
+# заменяет в ней ':' и '/' на '_' ('Справочно: a/b' -> 'Справочно_ a_b').
+_TAG_UNSAFE_RE = re.compile(r'[:/]')
+
+
+def _tag_safe(label):
+    return _TAG_UNSAFE_RE.sub('_', label.strip())
+
+
 def compare(stats, expected, source):
     """Сравнить посчитанную статистику с данными из XML.
 
@@ -120,9 +129,17 @@ def compare(stats, expected, source):
     """
     # Метки сравниваем без пробелов по краям: в JTL бывает 'Раздел ' с хвостовым пробелом.
     by_label = {s['label'].strip(): s for s in stats}
+    # Запасной поиск по метке с '_' вместо ':' и '/'; только если такая метка одна.
+    by_safe = {}
+    for s in stats:
+        by_safe.setdefault(_tag_safe(s['label']), []).append(s)
     rows = []
     for label, values in expected.items():
         actual_stats = by_label.get(label.strip())
+        if actual_stats is None:
+            candidates = by_safe.get(_tag_safe(label), [])
+            if len(candidates) == 1:
+                actual_stats = candidates[0]
         for key, exp in values.items():
             if actual_stats is None:
                 rows.append({'label': label, 'metric': key, 'source': source,
